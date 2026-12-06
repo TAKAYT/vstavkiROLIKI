@@ -82,10 +82,6 @@
   const fogCtx = el.fogCanvas.getContext("2d");
   const pCtx = el.particlesCanvas.getContext("2d");
 
-  // =========================================================
-  // 1. УЛУЧШЕННЫЙ АНАЛИЗ ЦВЕТОВ + ДЕТЕКТОР КОНТУРА ПЕРСОНАЖА
-  // =========================================================
-
   function rgbToHsl(r, g, b) {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b);
@@ -138,7 +134,6 @@
   }
 
   function analyzeImageAndExtractAura(img) {
-    // 16:9 рабочая сетка анализа
     const sampleW = 192;
     const sampleH = 108;
     const offscreen = document.createElement("canvas");
@@ -147,7 +142,6 @@
     const ctx = offscreen.getContext("2d", { willReadFrequently: true });
 
     try {
-      // Имитируем object-fit: cover, чтобы координаты контура совпадали с фоном 1-в-1
       const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
       const targetRatio = sampleW / sampleH;
       let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
@@ -162,13 +156,8 @@
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sampleW, sampleH);
       const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
 
-      // --- А. Улучшенный анализ адаптивных цветов (36 секторов по 10°) ---
       const buckets = Array.from({ length: 36 }, () => ({
-        weight: 0,
-        hSin: 0,
-        hCos: 0,
-        sSum: 0,
-        lSum: 0
+        weight: 0, hSin: 0, hCos: 0, sSum: 0, lSum: 0
       }));
 
       let totalR = 0, totalG = 0, totalB = 0, totalPx = 0;
@@ -185,14 +174,11 @@
 
           totalR += r; totalG += g; totalB += b; totalPx++;
           const [h, s, l] = rgbToHsl(r, g, b);
-
           if (l < 9 || l > 92 || s < 16) continue;
 
-          // Усиливаем вес ярких, чистых цветов (квадрат насыщенности)
           const idx = Math.floor(h / 10) % 36;
           const satScore = Math.pow(s / 100, 1.45);
           const lightScore = 1 - Math.abs(l - 54) / 54;
-          // Легкий приоритет цветам вокруг персонажа и ключевых бликов
           const spatialBoost = x < sampleW * 0.72 ? 1.15 : 0.9;
           const w = satScore * (0.35 + 0.65 * Math.max(0.08, lightScore)) * spatialBoost;
           const rad = (h * Math.PI) / 180;
@@ -210,12 +196,7 @@
         .filter((b) => b.weight > 0.6)
         .map((b) => {
           const avgHue = ((Math.atan2(b.hSin, b.hCos) * 180) / Math.PI + 360) % 360;
-          return {
-            weight: b.weight,
-            h: avgHue,
-            s: b.sSum / b.weight,
-            l: b.lSum / b.weight
-          };
+          return { weight: b.weight, h: avgHue, s: b.sSum / b.weight, l: b.lSum / b.weight };
         })
         .sort((a, b) => b.weight - a.weight);
 
@@ -229,56 +210,28 @@
 
       if (ranked.length > 0) {
         const top = ranked[0];
-        primaryHsl = [
-          top.h,
-          Math.max(68, Math.min(96, top.s * 1.18)),
-          Math.max(54, Math.min(64, top.l))
-        ];
-
-        // Ищем контрастный/дополнительный акцент (минимум 45° по кругу)
+        primaryHsl = [top.h, Math.max(68, Math.min(96, top.s * 1.18)), Math.max(54, Math.min(64, top.l))];
         const distinct = ranked.find((c) => hueDistance(c.h, top.h) >= 45);
-        if (distinct) {
-          secondaryHsl = [
-            distinct.h,
-            Math.max(66, Math.min(98, distinct.s * 1.16)),
-            Math.max(58, Math.min(72, distinct.l))
-          ];
-        } else {
-          secondaryHsl = [(top.h + 48) % 360, Math.max(62, primaryHsl[1] - 4), 68];
-        }
+        secondaryHsl = distinct
+          ? [distinct.h, Math.max(66, Math.min(98, distinct.s * 1.16)), Math.max(58, Math.min(72, distinct.l))]
+          : [(top.h + 48) % 360, Math.max(62, primaryHsl[1] - 4), 68];
       } else {
         primaryHsl = [avgS > 8 ? avgH : 210, 72, 60];
         secondaryHsl = [(primaryHsl[0] + 42) % 360, 76, 70];
       }
 
       const deepH = ranked.length > 0 ? primaryHsl[0] : avgH;
-      const deepRgb = hslToRgb(deepH, Math.min(36, Math.max(16, avgS * 0.65)), 6.5);
-      const primaryRgb = hslToRgb(primaryHsl[0], primaryHsl[1], primaryHsl[2]);
-      const secondaryRgb = hslToRgb(secondaryHsl[0], secondaryHsl[1], secondaryHsl[2]);
-
-      // Более сочные и сияющие цвета для волновой ауры персонажа
-      const auraPrimaryRgb = hslToRgb(primaryHsl[0], Math.min(100, primaryHsl[1] + 10), 64);
-      const auraSecondaryRgb = hslToRgb(secondaryHsl[0], Math.min(100, secondaryHsl[1] + 10), 68);
-
-      // Яркие светлячки с высокой светлотой, чтобы чётко выделялись на фоне
-      const particle1Rgb = hslToRgb(primaryHsl[0], Math.min(100, primaryHsl[1] + 12), 78);
-      const particle2Rgb = hslToRgb(secondaryHsl[0], Math.min(100, secondaryHsl[1] + 12), 82);
-
-      // Мягкий живой туман
-      const fogRgb = hslToRgb(primaryHsl[0], Math.min(74, primaryHsl[1] * 0.82), 52);
-
       applyPalette({
-        deepRgb,
-        primaryRgb,
-        secondaryRgb,
-        auraPrimaryRgb,
-        auraSecondaryRgb,
-        particle1Rgb,
-        particle2Rgb,
-        fogRgb
+        deepRgb: hslToRgb(deepH, Math.min(36, Math.max(16, avgS * 0.65)), 6.5),
+        primaryRgb: hslToRgb(primaryHsl[0], primaryHsl[1], primaryHsl[2]),
+        secondaryRgb: hslToRgb(secondaryHsl[0], secondaryHsl[1], secondaryHsl[2]),
+        auraPrimaryRgb: hslToRgb(primaryHsl[0], Math.min(100, primaryHsl[1] + 10), 64),
+        auraSecondaryRgb: hslToRgb(secondaryHsl[0], Math.min(100, secondaryHsl[1] + 10), 68),
+        particle1Rgb: hslToRgb(primaryHsl[0], Math.min(100, primaryHsl[1] + 12), 78),
+        particle2Rgb: hslToRgb(secondaryHsl[0], Math.min(100, secondaryHsl[1] + 12), 82),
+        fogRgb: hslToRgb(primaryHsl[0], Math.min(74, primaryHsl[1] * 0.82), 52)
       });
 
-      // --- Б. Детектор силуэта персонажа (оператор Собеля в фокусной зоне) ---
       const candidates = [];
       const minX = Math.floor(sampleW * 0.05);
       const maxX = Math.floor(sampleW * 0.66);
@@ -301,21 +254,17 @@
           const mag = Math.sqrt(gx * gx + gy * gy);
 
           if (mag > 115) {
-            // Нормаль контура (направление наружу для волнового колыхания)
-            const nx = gx / mag;
-            const ny = gy / mag;
             candidates.push({
               nx: x / sampleW,
               ny: y / sampleH,
-              dirX: nx,
-              dirY: ny,
+              dirX: gx / mag,
+              dirY: gy / mag,
               strength: Math.min(1, (mag - 115) / 260)
             });
           }
         }
       }
 
-      // Сортируем по силе контура и равномерно прореживаем, чтобы аура была плавной и не перегружала кадр
       candidates.sort((a, b) => b.strength - a.strength);
       const selected = [];
       const minDistSq = 0.026 * 0.026;
@@ -346,7 +295,6 @@
           });
         }
       }
-
       state.auraNodes = selected;
     } catch (err) {
       applyPalette(state.palette);
@@ -374,10 +322,6 @@
     if (el.swParticle) el.swParticle.style.backgroundColor = rgbStr(palette.particle1Rgb);
     if (el.swFog) el.swFog.style.backgroundColor = rgbStr(palette.fogRgb);
   }
-
-  // =========================================================
-  // 2. РЕНДЕР ВОЛНОВОЙ АУРЫ ПЕРСОНАЖА, ТУМАНА И СВЕТЛЯЧКОВ
-  // =========================================================
 
   function resizeCanvases() {
     const rect = el.stage.getBoundingClientRect();
@@ -432,12 +376,8 @@
   function rebuildAtmosphere() {
     const pFactor = Math.max(0.2, Math.min(2, Number(state.config.particlesIntensity) || 1));
     const fFactor = Math.max(0.2, Math.min(2, Number(state.config.fogIntensity) || 1));
-
-    const targetParticles = Math.round(52 * pFactor);
-    const targetFog = Math.round(13 * Math.max(0.5, fFactor));
-
-    state.particles = Array.from({ length: targetParticles }, () => createParticle(true));
-    state.fogClouds = Array.from({ length: targetFog }, () => createFogCloud(true));
+    state.particles = Array.from({ length: Math.round(52 * pFactor) }, () => createParticle(true));
+    state.fogClouds = Array.from({ length: Math.round(13 * Math.max(0.5, fFactor)) }, () => createFogCloud(true));
   }
 
   function drawCharacterAura(t) {
@@ -447,12 +387,10 @@
 
     auraCtx.clearRect(0, 0, w, h);
     if (intensity <= 0.01 || state.auraNodes.length === 0) return;
-
     auraCtx.globalCompositeOperation = "lighter";
 
     for (let i = 0; i < state.auraNodes.length; i++) {
       const n = state.auraNodes[i];
-      // Плавная многочастотная волна вдоль контура персонажа (эффект дышащей ауры)
       const wave =
         Math.sin(t * n.freq + n.phase + n.ny * 7.5) * 0.65 +
         Math.cos(t * (n.freq * 0.65) - n.nx * 9.0 + n.phase) * 0.35;
@@ -462,11 +400,9 @@
 
       const cx = n.nx * w + driftX;
       const cy = n.ny * h + driftY;
-
       const pulse = 0.62 + 0.38 * Math.sin(t * 1.6 + n.phase);
       const radius = n.radiusFactor * w * (0.85 + 0.32 * pulse) * Math.min(1.4, 0.75 + intensity * 0.35);
       const alpha = Math.min(0.28, (0.075 + n.strength * 0.095) * pulse * intensity);
-
       const rgb = n.useSecondary ? state.palette.auraSecondaryRgb : state.palette.auraPrimaryRgb;
 
       const grad = auraCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
@@ -544,10 +480,7 @@
         }
       }
 
-      if (p.y < -25) {
-        p.y = h + 18;
-        p.x = Math.random() * w;
-      }
+      if (p.y < -25) { p.y = h + 18; p.x = Math.random() * w; }
       if (p.x < -25) p.x = w + 18;
       if (p.x > w + 25) p.x = -18;
 
@@ -577,9 +510,65 @@
     state.rafId = window.requestAnimationFrame(animateLoop);
   }
 
-  // =========================================================
-  // 3. ПРИМЕНЕНИЕ КОНФИГА И ЗАГРУЗКА ФОНА
-  // =========================================================
+  function fitTypography() {
+    const stageW = state.stageW || el.stage.clientWidth || 1280;
+    const stageH = state.stageH || el.stage.clientHeight || 720;
+    const titleEl = el.titleText;
+    const descEl = el.descriptionText;
+    const descCard = descEl.closest(".description-card");
+
+    const maxTitleW = titleEl.parentElement ? titleEl.parentElement.clientWidth : stageW * 0.48;
+    if (maxTitleW > 80) {
+      titleEl.style.whiteSpace = "nowrap";
+      let sizeCqw = 4.6;
+      const minOneLineCqw = 2.35;
+      let fitsOneLine = false;
+
+      while (sizeCqw >= minOneLineCqw) {
+        titleEl.style.fontSize = `${sizeCqw.toFixed(2)}cqw`;
+        titleEl.style.lineHeight = "1.12";
+        if (titleEl.scrollWidth <= maxTitleW + 1) {
+          fitsOneLine = true;
+          break;
+        }
+        sizeCqw -= 0.14;
+      }
+
+      if (!fitsOneLine) {
+        titleEl.style.whiteSpace = "normal";
+        titleEl.style.lineHeight = "1.18";
+        let twoLineCqw = 3.5;
+        const minTwoLineCqw = 1.65;
+
+        while (twoLineCqw >= minTwoLineCqw) {
+          titleEl.style.fontSize = `${twoLineCqw.toFixed(2)}cqw`;
+          const computed = window.getComputedStyle(titleEl);
+          const lhPx = parseFloat(computed.lineHeight) || (twoLineCqw * stageW / 100) * 1.18;
+          const lines = Math.round(titleEl.getBoundingClientRect().height / Math.max(1, lhPx));
+          if (lines <= 2 && titleEl.scrollWidth <= maxTitleW + 2) {
+            break;
+          }
+          twoLineCqw -= 0.12;
+        }
+      }
+    }
+
+    if (descCard) {
+      const maxDescH = stageH * 0.36;
+      let dSizeCqw = 1.04;
+      const minDescCqw = 0.68;
+
+      while (dSizeCqw >= minDescCqw) {
+        descEl.style.fontSize = `${dSizeCqw.toFixed(2)}cqw`;
+        descEl.style.lineHeight = String(dSizeCqw < 0.85 ? 1.42 : 1.54);
+        descCard.style.padding = dSizeCqw < 0.85 ? "1.05cqw 1.35cqw" : "1.25cqw 1.55cqw";
+        if (descCard.scrollHeight <= maxDescH) {
+          break;
+        }
+        dSizeCqw -= 0.04;
+      }
+    }
+  }
 
   function renderContent() {
     const cfg = state.config;
@@ -603,6 +592,7 @@
     }
 
     document.title = `${cfg.eyebrow || "ТАКА"} — ${cfg.title || "Конечная заставка"}`;
+    window.requestAnimationFrame(fitTypography);
   }
 
   function setBackgroundImage(src) {
@@ -628,10 +618,6 @@
 
     probe.src = src;
   }
-
-  // =========================================================
-  // 4. ПАНЕЛЬ ТЕСТА / РЕДАКТОРА И ЭКСПОРТ config.js
-  // =========================================================
 
   function syncInputsFromConfig() {
     const cfg = state.config;
@@ -670,8 +656,7 @@
     }
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const dataUrl = ev.target.result;
-      setBackgroundImage(dataUrl);
+      setBackgroundImage(ev.target.result);
       showToast(`Цвета и аура адаптированы под «${file.name}»`);
     };
     reader.readAsDataURL(file);
@@ -727,6 +712,7 @@
     window.addEventListener("resize", () => {
       resizeCanvases();
       rebuildAtmosphere();
+      fitTypography();
     });
 
     el.stage.addEventListener("mousemove", (e) => {
@@ -750,8 +736,7 @@
     });
 
     el.studioToggle.addEventListener("click", () => {
-      const willOpen = !el.studioDrawer.classList.contains("is-open");
-      openDrawer(willOpen);
+      openDrawer(!el.studioDrawer.classList.contains("is-open"));
     });
 
     el.drawerClose.addEventListener("click", () => openDrawer(false));
@@ -764,9 +749,7 @@
     el.btnCopyConfig.addEventListener("click", copyConfigToClipboard);
 
     el.inputFile.addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) {
-        handleUploadedFile(e.target.files[0]);
-      }
+      if (e.target.files && e.target.files[0]) handleUploadedFile(e.target.files[0]);
     });
 
     el.fileDropzone.addEventListener("dragover", (e) => {
@@ -786,35 +769,12 @@
       }
     });
 
-    el.inputEyebrow.addEventListener("input", (e) => {
-      state.config.eyebrow = e.target.value;
-      renderContent();
-    });
-
-    el.inputTitle.addEventListener("input", (e) => {
-      state.config.title = e.target.value;
-      renderContent();
-    });
-
-    el.inputChaptersLabel.addEventListener("input", (e) => {
-      state.config.chaptersLabel = e.target.value;
-      renderContent();
-    });
-
-    el.inputChaptersCount.addEventListener("input", (e) => {
-      state.config.chaptersCount = e.target.value;
-      renderContent();
-    });
-
-    el.inputSupport.addEventListener("input", (e) => {
-      state.config.supportText = e.target.value;
-      renderContent();
-    });
-
-    el.inputDescription.addEventListener("input", (e) => {
-      state.config.description = e.target.value;
-      renderContent();
-    });
+    el.inputEyebrow.addEventListener("input", (e) => { state.config.eyebrow = e.target.value; renderContent(); });
+    el.inputTitle.addEventListener("input", (e) => { state.config.title = e.target.value; renderContent(); });
+    el.inputChaptersLabel.addEventListener("input", (e) => { state.config.chaptersLabel = e.target.value; renderContent(); });
+    el.inputChaptersCount.addEventListener("input", (e) => { state.config.chaptersCount = e.target.value; renderContent(); });
+    el.inputSupport.addEventListener("input", (e) => { state.config.supportText = e.target.value; renderContent(); });
+    el.inputDescription.addEventListener("input", (e) => { state.config.description = e.target.value; renderContent(); });
 
     el.inputAura.addEventListener("input", (e) => {
       state.config.auraIntensity = parseFloat(e.target.value);
@@ -841,6 +801,9 @@
     syncInputsFromConfig();
     bindEvents();
     setBackgroundImage(state.config.image);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => fitTypography());
+    }
     if (state.rafId) window.cancelAnimationFrame(state.rafId);
     animateLoop();
   }
