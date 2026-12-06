@@ -1,0 +1,679 @@
+:root {
+  --bg-deep: #0b0811;
+  --bg-deep-rgb: 11, 8, 17;
+  --accent-primary: #ff3b7f;
+  --accent-primary-rgb: 255, 59, 127;
+  --accent-secondary: #5cc8ff;
+  --accent-secondary-rgb: 92, 200, 255;
+  --aura-primary-rgb: 255, 78, 146;
+  --aura-secondary-rgb: 108, 212, 255;
+  --particle-primary: #ff9ec2;
+  --particle-secondary: #98e4ff;
+  --fog-rgb: 210, 70, 125;
+  --text-main: #f8fafc;
+  --text-muted: rgba(241, 245, 249, 0.86);
+  --transition-theme: 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #050408;
+  color: var(--text-main);
+  font-family: "Montserrat", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Центрирующая оболочка для строгого YouTube-соотношения 16:9 */
+.viewport-shell {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(var(--bg-deep-rgb), 0.92) 0%, #040307 100%);
+  overflow: hidden;
+}
+
+/* Контейнер 16:9 (1920x1080 YouTube standard) с Container Queries */
+.stage {
+  position: relative;
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  box-shadow: 0 0 80px rgba(0, 0, 0, 0.85);
+  transition: background-color var(--transition-theme);
+}
+
+/* Фоновое изображение с плавным кинематографичным дыханием */
+.bg-wrapper {
+  position: absolute;
+  inset: -1.5%;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.bg-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+  transform: scale(1.02);
+  animation: slowBreathe 28s ease-in-out infinite alternate;
+  filter: contrast(1.04) saturate(1.08);
+  transition: opacity 0.6s ease;
+}
+
+@keyframes slowBreathe {
+  0% {
+    transform: scale(1.02) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.055) translate3d(-0.5%, -0.35%, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(0.4%, 0.3%, 0);
+  }
+}
+
+/* Слои Canvas: аура персонажа, живой туман и светлячки */
+.fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#aura-canvas {
+  z-index: 2;
+  mix-blend-mode: screen;
+}
+
+/* Умное направленное затемнение: открывает персонажа слева и даёт сочный контраст тексту справа */
+.scrim-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background:
+    linear-gradient(
+      94deg,
+      rgba(var(--bg-deep-rgb), 0.05) 0%,
+      rgba(var(--bg-deep-rgb), 0.18) 40%,
+      rgba(var(--bg-deep-rgb), 0.72) 64%,
+      rgba(var(--bg-deep-rgb), 0.90) 100%
+    ),
+    radial-gradient(
+      ellipse at 24% 50%,
+      transparent 38%,
+      rgba(var(--bg-deep-rgb), 0.52) 100%
+    );
+  transition: background var(--transition-theme);
+  pointer-events: none;
+}
+
+/* Мягкое объемное свечение в цветах фото */
+.ambient-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(7cqw);
+  pointer-events: none;
+  z-index: 4;
+  mix-blend-mode: screen;
+  transition: background var(--transition-theme), opacity var(--transition-theme);
+}
+
+.ambient-glow-1 {
+  width: 46cqw;
+  height: 46cqw;
+  right: -8cqw;
+  top: -10cqw;
+  background: radial-gradient(circle, rgba(var(--accent-primary-rgb), 0.28) 0%, transparent 70%);
+  animation: glowFloat1 16s ease-in-out infinite alternate;
+}
+
+.ambient-glow-2 {
+  width: 44cqw;
+  height: 44cqw;
+  left: -6cqw;
+  bottom: -14cqw;
+  background: radial-gradient(circle, rgba(var(--accent-secondary-rgb), 0.22) 0%, transparent 70%);
+  animation: glowFloat2 20s ease-in-out infinite alternate;
+}
+
+@keyframes glowFloat1 {
+  0% { transform: translate(0, 0) scale(1); opacity: 0.72; }
+  100% { transform: translate(-3cqw, 3cqw) scale(1.12); opacity: 1; }
+}
+
+@keyframes glowFloat2 {
+  0% { transform: translate(0, 0) scale(1); opacity: 0.65; }
+  100% { transform: translate(4cqw, -3cqw) scale(1.14); opacity: 0.95; }
+}
+
+#fog-canvas {
+  z-index: 5;
+}
+
+#particles-canvas {
+  z-index: 6;
+}
+
+/* Декоративные уголки по периметру 16:9 */
+.corner-frame {
+  position: absolute;
+  inset: 2.1cqw;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.corner {
+  position: absolute;
+  width: 2.8cqw;
+  height: 2.8cqw;
+  border-color: rgba(var(--accent-primary-rgb), 0.76);
+  box-shadow: 0 0 1.4cqw rgba(var(--accent-primary-rgb), 0.42);
+  transition: border-color var(--transition-theme), box-shadow var(--transition-theme);
+}
+
+.corner.tl { top: 0; left: 0; border-top: 2px solid; border-left: 2px solid; }
+.corner.tr { top: 0; right: 0; border-top: 2px solid; border-right: 2px solid; }
+.corner.bl { bottom: 0; left: 0; border-bottom: 2px solid; border-left: 2px solid; }
+.corner.br { bottom: 0; right: 0; border-bottom: 2px solid; border-right: 2px solid; }
+
+/* Основная сетка контента внутри 16:9 кадра */
+.content-layout {
+  position: relative;
+  z-index: 8;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  align-items: center;
+  padding: 4.2cqw 5.2cqw;
+  gap: 3cqw;
+}
+
+.info-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.55cqw;
+  width: 100%;
+  animation: fadeSlideIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(1.2cqw);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Верхняя подпись: ТАКА - озвучка манги */
+.eyebrow-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75cqw;
+  width: 100%;
+}
+
+.eyebrow-row.is-hidden {
+  display: none;
+}
+
+.status-dot {
+  width: 0.58cqw;
+  height: 0.58cqw;
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  box-shadow: 0 0 0.9cqw var(--accent-primary), 0 0 1.6cqw var(--accent-secondary);
+  flex-shrink: 0;
+  animation: pulseDot 2.6s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.32); opacity: 1; }
+}
+
+.eyebrow-text {
+  font-size: 0.95cqw;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 0.2cqw 0.9cqw rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+
+.eyebrow-line {
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(
+    90deg,
+    rgba(var(--accent-primary-rgb), 0.8) 0%,
+    rgba(var(--accent-secondary-rgb), 0.28) 70%,
+    transparent 100%
+  );
+  transition: background var(--transition-theme);
+}
+
+/* Заголовок тайтла */
+.hero-title {
+  font-family: "Oswald", "Montserrat", sans-serif;
+  font-size: 5.1cqw;
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow:
+    0 0.35cqw 1.8cqw rgba(0, 0, 0, 0.78),
+    0 0 2.8cqw rgba(var(--accent-primary-rgb), 0.45);
+  word-break: break-word;
+  transition: text-shadow var(--transition-theme);
+}
+
+/* Стек: бейдж глав + ненавязчивая плашка поддержки на Бусти */
+.chapters-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65cqw;
+}
+
+.chapters-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.95cqw;
+  padding: 0.72cqw 1.55cqw;
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    rgba(var(--bg-deep-rgb), 0.8) 0%,
+    rgba(var(--accent-primary-rgb), 0.25) 100%
+  );
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.68);
+  box-shadow:
+    0 0.6cqw 2cqw rgba(0, 0, 0, 0.42),
+    0 0 1.6cqw rgba(var(--accent-primary-rgb), 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color var(--transition-theme), box-shadow var(--transition-theme), background var(--transition-theme);
+}
+
+.chapters-pulse {
+  width: 0.68cqw;
+  height: 0.68cqw;
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 50%;
+  background: var(--accent-secondary);
+  box-shadow: 0 0 1cqw var(--accent-secondary);
+  flex-shrink: 0;
+}
+
+.chapters-label {
+  font-size: 0.92cqw;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.chapters-divider {
+  width: 1px;
+  height: 1.3cqw;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.chapters-count {
+  font-family: "Oswald", "Montserrat", sans-serif;
+  font-size: 1.65cqw;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 0 1.2cqw rgba(var(--accent-primary-rgb), 0.82);
+}
+
+/* Ненавязчивая плашка поддержки на Бусти */
+.support-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.52cqw;
+  padding: 0.34cqw 0.92cqw;
+  border-radius: 999px;
+  background: rgba(var(--bg-deep-rgb), 0.46);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.28);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: border-color var(--transition-theme), background var(--transition-theme);
+}
+
+.support-pill.is-hidden {
+  display: none;
+}
+
+.support-spark {
+  width: 0.38cqw;
+  height: 0.38cqw;
+  min-width: 4px;
+  min-height: 4px;
+  border-radius: 50%;
+  background: var(--accent-secondary);
+  opacity: 0.85;
+  box-shadow: 0 0 0.7cqw var(--accent-secondary);
+  flex-shrink: 0;
+}
+
+.support-text {
+  font-size: 0.76cqw;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: rgba(241, 245, 249, 0.76);
+}
+
+/* Карточка описания тайтла */
+.description-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 1.25cqw;
+  width: 100%;
+  margin-top: 0.4cqw;
+  padding: 1.45cqw 1.75cqw;
+  border-radius: 1cqw;
+  background: rgba(var(--bg-deep-rgb), 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 1cqw 2.8cqw rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: background var(--transition-theme), border-color var(--transition-theme);
+}
+
+.description-bar {
+  width: 0.28cqw;
+  min-width: 3px;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+  box-shadow: 0 0 1cqw rgba(var(--accent-primary-rgb), 0.7);
+  transition: background var(--transition-theme), box-shadow var(--transition-theme);
+}
+
+.description-text {
+  font-size: 1.04cqw;
+  line-height: 1.62;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* Кнопка редактора / теста (почти невидима в покое, идеально для OBS) */
+.studio-toggle {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 10, 16, 0.68);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.3;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+}
+
+.studio-toggle:hover,
+.studio-toggle:focus-visible {
+  opacity: 1;
+  border-color: var(--accent-primary);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+body.clean-mode .studio-toggle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Выдвижная панель редактора */
+.studio-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(370px, 92vw);
+  z-index: 40;
+  background: rgba(12, 13, 21, 0.95);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 16px 0 48px rgba(0, 0, 0, 0.65);
+  transform: translateX(-105%);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-drawer.is-open {
+  transform: translateX(0);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.drawer-header h2 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.drawer-subtitle {
+  font-size: 0.73rem;
+  color: rgba(255, 255, 255, 0.62);
+  margin-top: 3px;
+}
+
+.drawer-close {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.drawer-close:hover {
+  color: #ffffff;
+}
+
+.drawer-body {
+  padding: 15px 20px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.palette-box {
+  padding: 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.palette-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.swatch-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.swatch-item small {
+  font-size: 0.66rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.field-row {
+  display: flex;
+  gap: 10px;
+}
+
+.field-small {
+  max-width: 96px;
+}
+
+.field-label {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.file-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 13px 12px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(var(--accent-primary-rgb), 0.7);
+  background: rgba(var(--accent-primary-rgb), 0.08);
+  color: #ffffff;
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.file-dropzone:hover,
+.file-dropzone.is-dragover {
+  background: rgba(var(--accent-primary-rgb), 0.18);
+  border-color: var(--accent-secondary);
+}
+
+.studio-input,
+.studio-textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.81rem;
+  resize: vertical;
+}
+
+.studio-input:focus,
+.studio-textarea:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.drawer-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.btn-primary,
+.btn-secondary {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.btn-primary {
+  border: none;
+  background: var(--accent-primary);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(var(--accent-primary-rgb), 0.4);
+}
+
+.btn-secondary {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.btn-primary:hover,
+.btn-secondary:hover {
+  transform: translateY(-1px);
+  opacity: 0.94;
+}
+
+.toast-msg {
+  min-height: 18px;
+  font-size: 0.75rem;
+  color: var(--accent-secondary);
+  text-align: center;
+}

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ТАКА - озвучка манги — Конечная заставка</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="viewport-shell">
+    <!-- Строгий YouTube-формат 16:9 (1920x1080) -->
+    <main class="stage" id="stage" aria-label="Конечная заставка тайтла 16:9">
+      <!-- Фоновое изображение с плавным кинематографичным дыханием -->
+      <div class="bg-wrapper" aria-hidden="true">
+        <img id="bg-image" class="bg-image" src="" alt="" crossorigin="anonymous" />
+      </div>
+
+      <!-- Волновая адаптивная аура по контуру персонажа -->
+      <canvas id="aura-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+      <!-- Адаптивное затемнение для читаемости текста -->
+      <div class="scrim-layer" aria-hidden="true"></div>
+      <div class="ambient-glow ambient-glow-1" aria-hidden="true"></div>
+      <div class="ambient-glow ambient-glow-2" aria-hidden="true"></div>
+
+      <!-- Живой туман и плавные светлячки / огоньки -->
+      <canvas id="fog-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+      <canvas id="particles-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+      <!-- Декоративная геометрическая рамка по углам -->
+      <div class="corner-frame" aria-hidden="true">
+        <span class="corner tl"></span>
+        <span class="corner tr"></span>
+        <span class="corner bl"></span>
+        <span class="corner br"></span>
+      </div>
+
+      <!-- Основная композиция контента в пропорциях YouTube 16:9 -->
+      <section class="content-layout">
+        <div class="art-spacer" aria-hidden="true"></div>
+
+        <div class="info-column">
+          <div class="eyebrow-row" id="eyebrow-row">
+            <span class="status-dot"></span>
+            <span class="eyebrow-text" id="title-eyebrow">ТАКА - озвучка манги</span>
+            <span class="eyebrow-line"></span>
+          </div>
+
+          <h1 class="hero-title" id="title-text">КЛИНОК ЗАТМЕНИЯ</h1>
+
+          <!-- Блок глав + ненавязчивая плашка поддержки на Бусти -->
+          <div class="chapters-stack">
+            <div class="chapters-badge" id="chapters-badge">
+              <span class="chapters-pulse" aria-hidden="true"></span>
+              <span class="chapters-label" id="chapters-label">Озвучено глав</span>
+              <span class="chapters-divider" aria-hidden="true"></span>
+              <span class="chapters-count" id="chapters-count">48</span>
+            </div>
+
+            <div class="support-pill" id="support-pill">
+              <span class="support-spark" aria-hidden="true"></span>
+              <span class="support-text" id="support-text">Поддержать автора можно на Бусти</span>
+            </div>
+          </div>
+
+          <!-- Описание тайтла -->
+          <div class="description-card">
+            <div class="description-bar" aria-hidden="true"></div>
+            <p class="description-text" id="description-text"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Ненавязчивая кнопка открытия панели предпросмотра / теста (клавиша H скрывает её полностью) -->
+  <button
+    type="button"
+    id="studio-toggle"
+    class="studio-toggle"
+    title="Настроить или проверить другое фото (клавиша H — скрыть кнопку)"
+    aria-label="Открыть панель предпросмотра и теста"
+    aria-expanded="false"
+  >
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+    <span>Тест / Редактор</span>
+  </button>
+
+  <!-- Выдвижная панель для быстрого теста фото и генерации config.js -->
+  <aside class="studio-drawer" id="studio-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2>Редактор заставки (16:9)</h2>
+        <p class="drawer-subtitle">Авто-подбор цветов, волновая аура и экспорт config.js</p>
+      </div>
+      <button type="button" class="drawer-close" id="drawer-close" aria-label="Закрыть панель">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Автоматически определенная палитра -->
+      <div class="palette-box">
+        <div class="field-label">Авто-палитра из фото</div>
+        <div class="palette-swatches" id="palette-swatches">
+          <div class="swatch-item"><span class="swatch-dot" id="sw-primary"></span><small>Акцент</small></div>
+          <div class="swatch-item"><span class="swatch-dot" id="sw-secondary"></span><small>Аура</small></div>
+          <div class="swatch-item"><span class="swatch-dot" id="sw-particle"></span><small>Светлячки</small></div>
+          <div class="swatch-item"><span class="swatch-dot" id="sw-fog"></span><small>Туман</small></div>
+        </div>
+      </div>
+
+      <!-- Загрузка тестового фото -->
+      <div class="field-group">
+        <label class="field-label" for="input-file">Проверить другое фото</label>
+        <label class="file-dropzone" id="file-dropzone" for="input-file">
+          <input type="file" id="input-file" accept="image/*" hidden />
+          <span class="dropzone-text">Нажмите или перетащите картинку сюда</span>
+        </label>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-eyebrow">Верхняя подпись</label>
+        <input type="text" id="input-eyebrow" class="studio-input" placeholder="ТАКА - озвучка манги" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-title">Название тайтла</label>
+        <input type="text" id="input-title" class="studio-input" placeholder="Название тайтла" />
+      </div>
+
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label" for="input-chapters-label">Подпись глав</label>
+          <input type="text" id="input-chapters-label" class="studio-input" placeholder="Озвучено глав" />
+        </div>
+        <div class="field-group field-small">
+          <label class="field-label" for="input-chapters-count">Кол-во</label>
+          <input type="text" id="input-chapters-count" class="studio-input" placeholder="48" />
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-support">Плашка поддержки</label>
+        <input type="text" id="input-support" class="studio-input" placeholder="Поддержать автора можно на Бусти" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-description">Описание тайтла</label>
+        <textarea id="input-description" class="studio-textarea" rows="3" placeholder="Краткое описание..."></textarea>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-aura">Волновая аура персонажа: <span id="val-aura">100%</span></label>
+        <input type="range" id="input-aura" min="0" max="1.8" step="0.1" value="1" />
+      </div>
+
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label" for="input-particles">Светлячки: <span id="val-particles">100%</span></label>
+          <input type="range" id="input-particles" min="0.2" max="1.8" step="0.1" value="1" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="input-fog">Туман: <span id="val-fog">100%</span></label>
+          <input type="range" id="input-fog" min="0.2" max="1.8" step="0.1" value="1" />
+        </div>
+      </div>
+
+      <div class="drawer-actions">
+        <button type="button" class="btn-primary" id="btn-copy-config">Скопировать config.js</button>
+        <button type="button" class="btn-secondary" id="btn-clean-mode">Чистый экран (H)</button>
+      </div>
+      <div class="toast-msg" id="toast-msg" role="status" aria-live="polite"></div>
+    </div>
+  </aside>
+
+  <!-- Загружаем настройки пользователя из папки content/ -->
+  <script src="content/config.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
