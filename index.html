@@ -13,7 +13,7 @@
   <div class="viewport-shell">
     <!-- Строгий YouTube-формат 16:9 (1920x1080) -->
     <main class="stage" id="stage" aria-label="Конечная заставка тайтла 16:9">
-      <!-- Фоновое изображение с плавным кинематографичным дыханием -->
+      <!-- Фоновое изображение -->
       <div class="bg-wrapper" aria-hidden="true">
         <img id="bg-image" class="bg-image" src="" alt="" crossorigin="anonymous" />
       </div>
@@ -76,21 +76,15 @@
     </main>
   </div>
 
-  <!-- Ненавязчивая кнопка открытия панели предпросмотра / теста (клавиша H скрывает её полностью) -->
+  <!-- Незаметная маленькая кнопка "." для открытия редактора (клавиша H скрывает её полностью) -->
   <button
     type="button"
     id="studio-toggle"
     class="studio-toggle"
-    title="Настроить или проверить другое фото (клавиша H — скрыть кнопку)"
+    title="Редактор (клавиша H — скрыть)"
     aria-label="Открыть панель предпросмотра и теста"
     aria-expanded="false"
-  >
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="3"></circle>
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-    </svg>
-    <span>Тест / Редактор</span>
-  </button>
+  >.</button>
 
   <!-- Выдвижная панель для быстрого теста фото и генерации config.js -->
   <aside class="studio-drawer" id="studio-drawer" aria-hidden="true">
@@ -103,7 +97,6 @@
     </div>
 
     <div class="drawer-body">
-      <!-- Автоматически определенная палитра -->
       <div class="palette-box">
         <div class="field-label">Авто-палитра из фото</div>
         <div class="palette-swatches" id="palette-swatches">
@@ -114,7 +107,6 @@
         </div>
       </div>
 
-      <!-- Загрузка тестового фото -->
       <div class="field-group">
         <label class="field-label" for="input-file">Проверить другое фото</label>
         <label class="file-dropzone" id="file-dropzone" for="input-file">
@@ -178,7 +170,6 @@
     </div>
   </aside>
 
-  <!-- Загружаем настройки пользователя из папки content/ -->
   <script src="content/config.js"></script>
   <script src="script.js"></script>
 </body>
