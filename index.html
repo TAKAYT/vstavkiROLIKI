@@ -12,8 +12,8 @@
 <body>
   <div class="viewport-shell">
     <!-- Строгий YouTube-формат 16:9 (1920x1080) -->
-    <main class="stage" id="stage" aria-label="Конечная заставка тайтла 16:9">
-      <!-- Фоновое изображение -->
+    <main class="stage layout-right" id="stage" aria-label="Конечная заставка тайтла 16:9">
+      <!-- Фоновое изображение (статичное, с авто-сдвигом от текста, чтобы не закрывать лицо) -->
       <div class="bg-wrapper" aria-hidden="true">
         <img id="bg-image" class="bg-image" src="" alt="" crossorigin="anonymous" />
       </div>
@@ -21,7 +21,7 @@
       <!-- Волновая адаптивная аура по контуру персонажа -->
       <canvas id="aura-canvas" class="fx-canvas" aria-hidden="true"></canvas>
 
-      <!-- Адаптивное затемнение для читаемости текста -->
+      <!-- Адаптивное затемнение со стороны текста -->
       <div class="scrim-layer" aria-hidden="true"></div>
       <div class="ambient-glow ambient-glow-1" aria-hidden="true"></div>
       <div class="ambient-glow ambient-glow-2" aria-hidden="true"></div>
@@ -38,11 +38,9 @@
         <span class="corner br"></span>
       </div>
 
-      <!-- Основная композиция контента в пропорциях YouTube 16:9 -->
+      <!-- Адаптивная композиция: текст строго слева или справа, не перекрывая персонажа -->
       <section class="content-layout">
-        <div class="art-spacer" aria-hidden="true"></div>
-
-        <div class="info-column">
+        <div class="info-column" id="info-column">
           <div class="eyebrow-row" id="eyebrow-row">
             <span class="status-dot"></span>
             <span class="eyebrow-text" id="title-eyebrow">ТАКА - озвучка манги</span>
@@ -51,7 +49,6 @@
 
           <h1 class="hero-title" id="title-text">КЛИНОК ЗАТМЕНИЯ</h1>
 
-          <!-- Блок глав + ненавязчивая плашка поддержки на Бусти -->
           <div class="chapters-stack">
             <div class="chapters-badge" id="chapters-badge">
               <span class="chapters-pulse" aria-hidden="true"></span>
@@ -66,8 +63,7 @@
             </div>
           </div>
 
-          <!-- Описание тайтла -->
-          <div class="description-card">
+          <div class="description-card" id="description-card">
             <div class="description-bar" aria-hidden="true"></div>
             <p class="description-text" id="description-text"></p>
           </div>
@@ -91,7 +87,7 @@
     <div class="drawer-header">
       <div>
         <h2>Редактор заставки (16:9)</h2>
-        <p class="drawer-subtitle">Авто-подбор цветов, волновая аура и экспорт config.js</p>
+        <p class="drawer-subtitle">Авто-позиция текста, цвета, аура и экспорт config.js</p>
       </div>
       <button type="button" class="drawer-close" id="drawer-close" aria-label="Закрыть панель">&times;</button>
     </div>
@@ -113,6 +109,15 @@
           <input type="file" id="input-file" accept="image/*" hidden />
           <span class="dropzone-text">Нажмите или перетащите картинку сюда</span>
         </label>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-side">Сторона текста (<span id="detected-side-hint">авто</span>)</label>
+        <select id="input-side" class="studio-input">
+          <option value="auto">Авто (уходит от лица персонажа)</option>
+          <option value="left">Всегда слева</option>
+          <option value="right">Всегда справа</option>
+        </select>
       </div>
 
       <div class="field-group">
