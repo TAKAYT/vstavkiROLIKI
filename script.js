@@ -3,6 +3,7 @@
 
   const DEFAULT_CONFIG = {
     image: "content/bg.jpg",
+    textSide: "auto",
     eyebrow: "ТАКА - озвучка манги",
     title: "КЛИНОК ЗАТМЕНИЯ",
     chaptersLabel: "Озвучено глав",
@@ -17,6 +18,9 @@
 
   const state = {
     config: Object.assign({}, DEFAULT_CONFIG, window.ENDSCREEN_CONFIG || {}),
+    detectedSide: "right",
+    activeSide: "right",
+    centerOccupied: false,
     palette: {
       deepRgb: [11, 8, 17],
       primaryRgb: [255, 59, 127],
@@ -32,6 +36,7 @@
     dpr: Math.min(window.devicePixelRatio || 1, 2),
     mouse: { x: -9999, y: -9999, active: false },
     auraNodes: [],
+    lastImage: null,
     particles: [],
     fogClouds: [],
     time: 0,
@@ -41,6 +46,7 @@
   const el = {
     stage: document.getElementById("stage"),
     bgImage: document.getElementById("bg-image"),
+    infoColumn: document.getElementById("info-column"),
     eyebrowRow: document.getElementById("eyebrow-row"),
     eyebrowText: document.getElementById("title-eyebrow"),
     titleText: document.getElementById("title-text"),
@@ -48,6 +54,7 @@
     chaptersCount: document.getElementById("chapters-count"),
     supportPill: document.getElementById("support-pill"),
     supportText: document.getElementById("support-text"),
+    descriptionCard: document.getElementById("description-card"),
     descriptionText: document.getElementById("description-text"),
     auraCanvas: document.getElementById("aura-canvas"),
     fogCanvas: document.getElementById("fog-canvas"),
@@ -57,6 +64,8 @@
     drawerClose: document.getElementById("drawer-close"),
     inputFile: document.getElementById("input-file"),
     fileDropzone: document.getElementById("file-dropzone"),
+    inputSide: document.getElementById("input-side"),
+    detectedSideHint: document.getElementById("detected-side-hint"),
     inputEyebrow: document.getElementById("input-eyebrow"),
     inputTitle: document.getElementById("input-title"),
     inputChaptersLabel: document.getElementById("input-chapters-label"),
@@ -88,7 +97,6 @@
     const min = Math.min(r, g, b);
     let h = 0, s = 0;
     const l = (max + min) / 2;
-
     if (max !== min) {
       const d = max - min;
       s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
@@ -109,14 +117,12 @@
     const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
     const m = l - c / 2;
     let r = 0, g = 0, b = 0;
-
     if (h < 60) { r = c; g = x; }
     else if (h < 120) { r = x; g = c; }
     else if (h < 180) { g = c; b = x; }
     else if (h < 240) { g = x; b = c; }
     else if (h < 300) { r = x; b = c; }
     else { r = c; b = x; }
-
     return [
       Math.round((r + m) * 255),
       Math.round((g + m) * 255),
@@ -133,7 +139,36 @@
     return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
   }
 
-  function analyzeImageAndExtractAura(img) {
+  function isLikelyFaceOrSkin(r, g, b) {
+    const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+    const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+    return r > 115 && g > 75 && b > 55 && r > g && r > b && cb >= 76 && cb <= 130 && cr >= 132 && cr <= 176;
+  }
+
+  function applyLayoutSide() {
+    const pref = state.config.textSide || "auto";
+    const side = pref === "left" || pref === "right" ? pref : state.detectedSide;
+    state.activeSide = side;
+
+    el.stage.classList.toggle("layout-left", side === "left");
+    el.stage.classList.toggle("layout-right", side === "right");
+
+    const root = document.documentElement;
+    if (state.centerOccupied) {
+      root.style.setProperty("--art-scale", "1.14");
+      root.style.setProperty("--art-shift-x", side === "left" ? "5.8%" : "-5.8%");
+    } else {
+      root.style.setProperty("--art-scale", "1");
+      root.style.setProperty("--art-shift-x", "0%");
+    }
+
+    if (el.detectedSideHint) {
+      el.detectedSideHint.textContent =
+        pref === "auto" ? `авто: ${side === "left" ? "слева" : "справа"}` : side === "left" ? "слева" : "справа";
+    }
+  }
+
+  function analyzeImageAndLayout(img) {
     const sampleW = 192;
     const sampleH = 108;
     const offscreen = document.createElement("canvas");
@@ -162,6 +197,7 @@
 
       let totalR = 0, totalG = 0, totalB = 0, totalPx = 0;
       const lum = new Float32Array(sampleW * sampleH);
+      const skin = new Uint8Array(sampleW * sampleH);
 
       for (let y = 0; y < sampleH; y++) {
         for (let x = 0; x < sampleW; x++) {
@@ -171,6 +207,7 @@
           const g = data[i + 1];
           const b = data[i + 2];
           lum[pIdx] = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (isLikelyFaceOrSkin(r, g, b)) skin[pIdx] = 1;
 
           totalR += r; totalG += g; totalB += b; totalPx++;
           const [h, s, l] = rgbToHsl(r, g, b);
@@ -179,8 +216,7 @@
           const idx = Math.floor(h / 10) % 36;
           const satScore = Math.pow(s / 100, 1.45);
           const lightScore = 1 - Math.abs(l - 54) / 54;
-          const spatialBoost = x < sampleW * 0.72 ? 1.15 : 0.9;
-          const w = satScore * (0.35 + 0.65 * Math.max(0.08, lightScore)) * spatialBoost;
+          const w = satScore * (0.35 + 0.65 * Math.max(0.08, lightScore));
           const rad = (h * Math.PI) / 180;
 
           const bkt = buckets[idx];
@@ -207,7 +243,6 @@
 
       let primaryHsl;
       let secondaryHsl;
-
       if (ranked.length > 0) {
         const top = ranked[0];
         primaryHsl = [top.h, Math.max(68, Math.min(96, top.s * 1.18)), Math.max(54, Math.min(64, top.l))];
@@ -232,14 +267,19 @@
         fogRgb: hslToRgb(primaryHsl[0], Math.min(74, primaryHsl[1] * 0.82), 52)
       });
 
-      const candidates = [];
-      const minX = Math.floor(sampleW * 0.05);
-      const maxX = Math.floor(sampleW * 0.66);
-      const minY = Math.floor(sampleH * 0.06);
-      const maxY = Math.floor(sampleH * 0.94);
+      let leftBusy = 0, rightBusy = 0, centerBusy = 0;
+      let leftFace = 0, rightFace = 0, centerFace = 0;
 
-      for (let y = minY; y < maxY; y += 2) {
-        for (let x = minX; x < maxX; x += 2) {
+      const edgeMap = new Float32Array(sampleW * sampleH);
+      const gxMap = new Float32Array(sampleW * sampleH);
+      const gyMap = new Float32Array(sampleW * sampleH);
+
+      for (let y = 2; y < sampleH - 2; y++) {
+        const inUpperPortrait = y >= sampleH * 0.1 && y <= sampleH * 0.68;
+        const portraitWeight = inUpperPortrait ? 1.8 : 0.8;
+
+        for (let x = 2; x < sampleW - 2; x++) {
+          const idx = y * sampleW + x;
           const tl = lum[(y - 1) * sampleW + (x - 1)];
           const tc = lum[(y - 1) * sampleW + x];
           const tr = lum[(y - 1) * sampleW + (x + 1)];
@@ -252,13 +292,46 @@
           const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
           const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
           const mag = Math.sqrt(gx * gx + gy * gy);
+          edgeMap[idx] = mag;
+          gxMap[idx] = gx;
+          gyMap[idx] = gy;
 
+          const nx = x / sampleW;
+          const detailScore = (mag > 45 ? mag / 255 : 0) * portraitWeight;
+          const faceScore = skin[idx] ? 2.8 * portraitWeight : 0;
+
+          if (nx < 0.42) { leftBusy += detailScore; leftFace += faceScore; }
+          else if (nx > 0.58) { rightBusy += detailScore; rightFace += faceScore; }
+
+          if (nx >= 0.34 && nx <= 0.68) { centerBusy += detailScore; centerFace += faceScore; }
+        }
+      }
+
+      const leftScore = leftBusy + leftFace * 1.6;
+      const rightScore = rightBusy + rightFace * 1.6;
+      state.detectedSide = leftScore < rightScore ? "left" : "right";
+
+      const totalFace = leftFace + rightFace + centerFace + 1;
+      state.centerOccupied = centerFace / totalFace > 0.32 || centerBusy > Math.max(leftBusy, rightBusy) * 0.92;
+
+      applyLayoutSide();
+
+      const candidates = [];
+      const auraMinX = state.activeSide === "left" ? Math.floor(sampleW * 0.36) : Math.floor(sampleW * 0.05);
+      const auraMaxX = state.activeSide === "left" ? Math.floor(sampleW * 0.95) : Math.floor(sampleW * 0.64);
+      const minY = Math.floor(sampleH * 0.06);
+      const maxY = Math.floor(sampleH * 0.94);
+
+      for (let y = minY; y < maxY; y += 2) {
+        for (let x = auraMinX; x < auraMaxX; x += 2) {
+          const idx = y * sampleW + x;
+          const mag = edgeMap[idx];
           if (mag > 115) {
             candidates.push({
               nx: x / sampleW,
               ny: y / sampleH,
-              dirX: gx / mag,
-              dirY: gy / mag,
+              dirX: gxMap[idx] / mag,
+              dirY: gyMap[idx] / mag,
               strength: Math.min(1, (mag - 115) / 260)
             });
           }
@@ -268,21 +341,19 @@
       candidates.sort((a, b) => b.strength - a.strength);
       const selected = [];
       const minDistSq = 0.026 * 0.026;
+      const shiftXNorm = state.centerOccupied ? (state.activeSide === "left" ? 0.058 : -0.058) : 0;
 
-      for (let i = 0; i < candidates.length && selected.length < 72; i++) {
+      for (let i = 0; i < candidates.length && selected.length < 70; i++) {
         const c = candidates[i];
         let tooClose = false;
         for (let j = 0; j < selected.length; j++) {
           const dx = c.nx - selected[j].nx;
           const dy = c.ny - selected[j].ny;
-          if (dx * dx + dy * dy < minDistSq) {
-            tooClose = true;
-            break;
-          }
+          if (dx * dx + dy * dy < minDistSq) { tooClose = true; break; }
         }
         if (!tooClose) {
           selected.push({
-            nx: c.nx,
+            nx: Math.max(0.02, Math.min(0.98, c.nx + shiftXNorm)),
             ny: c.ny,
             dirX: c.dirX,
             dirY: c.dirY,
@@ -290,7 +361,7 @@
             phase: Math.random() * Math.PI * 2,
             freq: 1.1 + Math.random() * 1.4,
             waveAmp: 0.008 + Math.random() * 0.014,
-            radiusFactor: 0.028 + Math.random() * 0.032,
+            radiusFactor: 0.028 + Math.random() * 0.03,
             useSecondary: Math.random() < 0.42
           });
         }
@@ -298,6 +369,7 @@
       state.auraNodes = selected;
     } catch (err) {
       applyPalette(state.palette);
+      applyLayoutSide();
       state.auraNodes = [];
     }
   }
@@ -515,13 +587,13 @@
     const stageH = state.stageH || el.stage.clientHeight || 720;
     const titleEl = el.titleText;
     const descEl = el.descriptionText;
-    const descCard = descEl.closest(".description-card");
+    const descCard = el.descriptionCard;
 
-    const maxTitleW = titleEl.parentElement ? titleEl.parentElement.clientWidth : stageW * 0.48;
+    const maxTitleW = el.infoColumn ? el.infoColumn.clientWidth : stageW * 0.39;
     if (maxTitleW > 80) {
       titleEl.style.whiteSpace = "nowrap";
-      let sizeCqw = 4.6;
-      const minOneLineCqw = 2.35;
+      let sizeCqw = 4.1;
+      const minOneLineCqw = 2.05;
       let fitsOneLine = false;
 
       while (sizeCqw >= minOneLineCqw) {
@@ -531,14 +603,14 @@
           fitsOneLine = true;
           break;
         }
-        sizeCqw -= 0.14;
+        sizeCqw -= 0.12;
       }
 
       if (!fitsOneLine) {
         titleEl.style.whiteSpace = "normal";
         titleEl.style.lineHeight = "1.18";
-        let twoLineCqw = 3.5;
-        const minTwoLineCqw = 1.65;
+        let twoLineCqw = 3.1;
+        const minTwoLineCqw = 1.45;
 
         while (twoLineCqw >= minTwoLineCqw) {
           titleEl.style.fontSize = `${twoLineCqw.toFixed(2)}cqw`;
@@ -548,24 +620,24 @@
           if (lines <= 2 && titleEl.scrollWidth <= maxTitleW + 2) {
             break;
           }
-          twoLineCqw -= 0.12;
+          twoLineCqw -= 0.1;
         }
       }
     }
 
     if (descCard) {
-      const maxDescH = stageH * 0.36;
-      let dSizeCqw = 1.04;
-      const minDescCqw = 0.68;
+      const maxDescH = stageH * 0.34;
+      let dSizeCqw = 0.96;
+      const minDescCqw = 0.64;
 
       while (dSizeCqw >= minDescCqw) {
         descEl.style.fontSize = `${dSizeCqw.toFixed(2)}cqw`;
-        descEl.style.lineHeight = String(dSizeCqw < 0.85 ? 1.42 : 1.54);
-        descCard.style.padding = dSizeCqw < 0.85 ? "1.05cqw 1.35cqw" : "1.25cqw 1.55cqw";
+        descEl.style.lineHeight = String(dSizeCqw < 0.8 ? 1.4 : 1.52);
+        descCard.style.padding = dSizeCqw < 0.8 ? "0.95cqw 1.2cqw" : "1.15cqw 1.4cqw";
         if (descCard.scrollHeight <= maxDescH) {
           break;
         }
-        dSizeCqw -= 0.04;
+        dSizeCqw -= 0.03;
       }
     }
   }
@@ -605,9 +677,11 @@
     }
 
     probe.onload = () => {
+      state.lastImage = probe;
       el.bgImage.src = src;
       el.bgImage.style.opacity = "1";
-      analyzeImageAndExtractAura(probe);
+      analyzeImageAndLayout(probe);
+      window.requestAnimationFrame(fitTypography);
     };
 
     probe.onerror = () => {
@@ -621,6 +695,7 @@
 
   function syncInputsFromConfig() {
     const cfg = state.config;
+    el.inputSide.value = cfg.textSide || "auto";
     el.inputEyebrow.value = cfg.eyebrow || "";
     el.inputTitle.value = cfg.title || "";
     el.inputChaptersLabel.value = cfg.chaptersLabel || "";
@@ -657,7 +732,7 @@
     const reader = new FileReader();
     reader.onload = (ev) => {
       setBackgroundImage(ev.target.result);
-      showToast(`Цвета и аура адаптированы под «${file.name}»`);
+      showToast(`Позиция, цвета и аура настроены под «${file.name}»`);
     };
     reader.readAsDataURL(file);
   }
@@ -667,6 +742,7 @@
     const esc = (s) => JSON.stringify(String(s ?? ""));
     return `window.ENDSCREEN_CONFIG = {
   image: ${esc(c.image && !c.image.startsWith("data:") ? c.image : "content/bg.jpg")},
+  textSide: ${esc(c.textSide || "auto")},
   eyebrow: ${esc(c.eyebrow)},
   title: ${esc(c.title)},
   chaptersLabel: ${esc(c.chaptersLabel)},
@@ -728,7 +804,7 @@
 
     window.addEventListener("keydown", (e) => {
       const tag = document.activeElement ? document.activeElement.tagName : "";
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "h" || e.key === "H" || e.key === "р" || e.key === "Р") {
         openDrawer(false);
         document.body.classList.toggle("clean-mode");
@@ -767,6 +843,16 @@
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
         handleUploadedFile(e.dataTransfer.files[0]);
       }
+    });
+
+    el.inputSide.addEventListener("change", (e) => {
+      state.config.textSide = e.target.value;
+      if (state.lastImage) {
+        analyzeImageAndLayout(state.lastImage);
+      } else {
+        applyLayoutSide();
+      }
+      fitTypography();
     });
 
     el.inputEyebrow.addEventListener("input", (e) => { state.config.eyebrow = e.target.value; renderContent(); });
