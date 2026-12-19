@@ -21,6 +21,11 @@
     detectedSide: "right",
     activeSide: "right",
     centerOccupied: false,
+    uploadedFileName: null,
+    lastAnalysisMeta: {
+      avgLuminance: 90,
+      edgeDensity: 0.15
+    },
     palette: {
       deepRgb: [11, 8, 17],
       primaryRgb: [255, 59, 127],
@@ -40,7 +45,8 @@
     particles: [],
     fogClouds: [],
     time: 0,
-    rafId: null
+    rafId: null,
+    dragDepth: 0
   };
 
   const el = {
@@ -59,11 +65,15 @@
     auraCanvas: document.getElementById("aura-canvas"),
     fogCanvas: document.getElementById("fog-canvas"),
     particlesCanvas: document.getElementById("particles-canvas"),
+    btnQuickUpload: document.getElementById("btn-quick-upload"),
+    btnQuickHide: document.getElementById("btn-quick-hide"),
     studioToggle: document.getElementById("studio-toggle"),
     studioDrawer: document.getElementById("studio-drawer"),
     drawerClose: document.getElementById("drawer-close"),
     inputFile: document.getElementById("input-file"),
     fileDropzone: document.getElementById("file-dropzone"),
+    dropzoneText: document.getElementById("dropzone-text"),
+    inputImagePath: document.getElementById("input-image-path"),
     inputSide: document.getElementById("input-side"),
     detectedSideHint: document.getElementById("detected-side-hint"),
     inputEyebrow: document.getElementById("input-eyebrow"),
@@ -78,13 +88,34 @@
     valAura: document.getElementById("val-aura"),
     valParticles: document.getElementById("val-particles"),
     valFog: document.getElementById("val-fog"),
+    configPreview: document.getElementById("config-preview"),
+    scriptOutputBox: document.getElementById("script-output-box"),
+    scriptStatusPill: document.getElementById("script-status-pill"),
     btnCopyConfig: document.getElementById("btn-copy-config"),
+    btnDownloadConfig: document.getElementById("btn-download-config"),
     btnCleanMode: document.getElementById("btn-clean-mode"),
     toastMsg: document.getElementById("toast-msg"),
     swPrimary: document.getElementById("sw-primary"),
     swSecondary: document.getElementById("sw-secondary"),
     swParticle: document.getElementById("sw-particle"),
-    swFog: document.getElementById("sw-fog")
+    swFog: document.getElementById("sw-fog"),
+    analysisOverlay: document.getElementById("analysis-overlay"),
+    analysisTitle: document.getElementById("analysis-title"),
+    analysisFilename: document.getElementById("analysis-filename"),
+    analysisProgressBar: document.getElementById("analysis-progress-bar"),
+    analysisStep: document.getElementById("analysis-step"),
+    globalDropOverlay: document.getElementById("global-drop-overlay"),
+    resultBanner: document.getElementById("result-banner"),
+    resultMeta: document.getElementById("result-meta"),
+    resultClose: document.getElementById("result-close"),
+    resSwPrimary: document.getElementById("res-sw-primary"),
+    resSwSecondary: document.getElementById("res-sw-secondary"),
+    resSwParticle: document.getElementById("res-sw-particle"),
+    resSwFog: document.getElementById("res-sw-fog"),
+    resSideTag: document.getElementById("res-side-tag"),
+    resBtnOpen: document.getElementById("res-btn-open"),
+    resBtnCopy: document.getElementById("res-btn-copy"),
+    resBtnDownload: document.getElementById("res-btn-download")
   };
 
   const auraCtx = el.auraCanvas.getContext("2d");
@@ -130,6 +161,15 @@
     ];
   }
 
+  function rgbToHex(rgb) {
+    return (
+      "#" +
+      rgb
+        .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0"))
+        .join("")
+    );
+  }
+
   function hueDistance(h1, h2) {
     const d = Math.abs(h1 - h2) % 360;
     return d > 180 ? 360 - d : d;
@@ -137,6 +177,19 @@
 
   function rgbStr(rgb) {
     return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+  }
+
+  function sanitizeFileName(name) {
+    const clean = String(name || "bg.jpg")
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, "_")
+      .replace(/\s+/g, "_");
+    return clean || "bg.jpg";
+  }
+
+  function clampStep(val, min, max) {
+    const clamped = Math.max(min, Math.min(max, val));
+    return Math.round(clamped * 10) / 10;
   }
 
   function isLikelyFaceOrSkin(r, g, b) {
@@ -166,9 +219,13 @@
       el.detectedSideHint.textContent =
         pref === "auto" ? `авто: ${side === "left" ? "слева" : "справа"}` : side === "left" ? "слева" : "справа";
     }
+    if (el.resSideTag) {
+      el.resSideTag.textContent = `Текст: ${side === "left" ? "слева" : "справа"}`;
+    }
   }
 
-  function analyzeImageAndLayout(img) {
+  function analyzeImageAndLayout(img, options = {}) {
+    const { autoTuneEffects = false } = options;
     const sampleW = 192;
     const sampleH = 108;
     const offscreen = document.createElement("canvas");
@@ -195,7 +252,7 @@
         weight: 0, hSin: 0, hCos: 0, sSum: 0, lSum: 0
       }));
 
-      let totalR = 0, totalG = 0, totalB = 0, totalPx = 0;
+      let totalR = 0, totalG = 0, totalB = 0, totalLum = 0, totalPx = 0;
       const lum = new Float32Array(sampleW * sampleH);
       const skin = new Uint8Array(sampleW * sampleH);
 
@@ -206,7 +263,9 @@
           const r = data[i];
           const g = data[i + 1];
           const b = data[i + 2];
-          lum[pIdx] = 0.299 * r + 0.587 * g + 0.114 * b;
+          const pxLum = 0.299 * r + 0.587 * g + 0.114 * b;
+          lum[pIdx] = pxLum;
+          totalLum += pxLum;
           if (isLikelyFaceOrSkin(r, g, b)) skin[pIdx] = 1;
 
           totalR += r; totalG += g; totalB += b; totalPx++;
@@ -239,6 +298,7 @@
       const avgR = totalPx ? totalR / totalPx : 18;
       const avgG = totalPx ? totalG / totalPx : 16;
       const avgB = totalPx ? totalB / totalPx : 26;
+      const avgLum = totalPx ? totalLum / totalPx : 80;
       const [avgH, avgS] = rgbToHsl(avgR, avgG, avgB);
 
       let primaryHsl;
@@ -269,6 +329,7 @@
 
       let leftBusy = 0, rightBusy = 0, centerBusy = 0;
       let leftFace = 0, rightFace = 0, centerFace = 0;
+      let strongEdges = 0;
 
       const edgeMap = new Float32Array(sampleW * sampleH);
       const gxMap = new Float32Array(sampleW * sampleH);
@@ -295,6 +356,7 @@
           edgeMap[idx] = mag;
           gxMap[idx] = gx;
           gyMap[idx] = gy;
+          if (mag > 115) strongEdges++;
 
           const nx = x / sampleW;
           const detailScore = (mag > 45 ? mag / 255 : 0) * portraitWeight;
@@ -313,6 +375,25 @@
 
       const totalFace = leftFace + rightFace + centerFace + 1;
       state.centerOccupied = centerFace / totalFace > 0.32 || centerBusy > Math.max(leftBusy, rightBusy) * 0.92;
+
+      const edgeDensity = strongEdges / Math.max(1, (sampleW - 4) * (sampleH - 4));
+      state.lastAnalysisMeta = {
+        avgLuminance: Math.round(avgLum),
+        edgeDensity: Number(edgeDensity.toFixed(3))
+      };
+
+      if (autoTuneEffects) {
+        // Автоподбор интенсивности эффектов под яркость и детализацию загруженного фото
+        const suggestedAura = avgLum > 145 ? 0.8 : avgLum < 70 ? 1.2 : 1.0;
+        const suggestedParticles = avgLum < 85 ? 1.2 : avgLum > 155 ? 0.8 : 1.0;
+        const suggestedFog = edgeDensity > 0.22 ? 0.8 : avgLum < 90 ? 1.1 : 0.9;
+
+        state.config.auraIntensity = clampStep(suggestedAura, 0.2, 1.8);
+        state.config.particlesIntensity = clampStep(suggestedParticles, 0.2, 1.8);
+        state.config.fogIntensity = clampStep(suggestedFog, 0.2, 1.8);
+        syncInputsFromConfig();
+        rebuildAtmosphere();
+      }
 
       applyLayoutSide();
 
@@ -367,10 +448,12 @@
         }
       }
       state.auraNodes = selected;
+      updateConfigPreview();
     } catch (err) {
       applyPalette(state.palette);
       applyLayoutSide();
       state.auraNodes = [];
+      updateConfigPreview();
     }
   }
 
@@ -389,10 +472,20 @@
     root.style.setProperty("--particle-secondary", rgbStr(palette.particle2Rgb));
     root.style.setProperty("--fog-rgb", palette.fogRgb.join(", "));
 
-    if (el.swPrimary) el.swPrimary.style.backgroundColor = rgbStr(palette.primaryRgb);
-    if (el.swSecondary) el.swSecondary.style.backgroundColor = rgbStr(palette.auraSecondaryRgb);
-    if (el.swParticle) el.swParticle.style.backgroundColor = rgbStr(palette.particle1Rgb);
-    if (el.swFog) el.swFog.style.backgroundColor = rgbStr(palette.fogRgb);
+    const pHex = rgbToHex(palette.primaryRgb);
+    const sHex = rgbToHex(palette.auraSecondaryRgb);
+    const ptHex = rgbToHex(palette.particle1Rgb);
+    const fHex = rgbToHex(palette.fogRgb);
+
+    if (el.swPrimary) { el.swPrimary.style.backgroundColor = pHex; el.swPrimary.title = `Акцент: ${pHex}`; }
+    if (el.swSecondary) { el.swSecondary.style.backgroundColor = sHex; el.swSecondary.title = `Аура: ${sHex}`; }
+    if (el.swParticle) { el.swParticle.style.backgroundColor = ptHex; el.swParticle.title = `Светлячки: ${ptHex}`; }
+    if (el.swFog) { el.swFog.style.backgroundColor = fHex; el.swFog.title = `Туман: ${fHex}`; }
+
+    if (el.resSwPrimary) el.resSwPrimary.style.backgroundColor = pHex;
+    if (el.resSwSecondary) el.resSwSecondary.style.backgroundColor = sHex;
+    if (el.resSwParticle) el.resSwParticle.style.backgroundColor = ptHex;
+    if (el.resSwFog) el.resSwFog.style.backgroundColor = fHex;
   }
 
   function resizeCanvases() {
@@ -664,37 +757,44 @@
     }
 
     document.title = `${cfg.eyebrow || "ТАКА"} — ${cfg.title || "Конечная заставка"}`;
+    updateConfigPreview();
     window.requestAnimationFrame(fitTypography);
   }
 
-  function setBackgroundImage(src) {
-    if (!src) return;
+  function setBackgroundImage(src, options = {}) {
+    if (!src) return Promise.resolve(false);
+    const { autoTuneEffects = false } = options;
     el.bgImage.style.opacity = "0.25";
 
-    const probe = new Image();
-    if (!src.startsWith("data:") && !src.startsWith("blob:")) {
-      probe.crossOrigin = "anonymous";
-    }
+    return new Promise((resolve) => {
+      const probe = new Image();
+      if (!src.startsWith("data:") && !src.startsWith("blob:")) {
+        probe.crossOrigin = "anonymous";
+      }
 
-    probe.onload = () => {
-      state.lastImage = probe;
-      el.bgImage.src = src;
-      el.bgImage.style.opacity = "1";
-      analyzeImageAndLayout(probe);
-      window.requestAnimationFrame(fitTypography);
-    };
+      probe.onload = () => {
+        state.lastImage = probe;
+        el.bgImage.src = src;
+        el.bgImage.style.opacity = "1";
+        analyzeImageAndLayout(probe, { autoTuneEffects });
+        window.requestAnimationFrame(fitTypography);
+        resolve(true);
+      };
 
-    probe.onerror = () => {
-      el.bgImage.removeAttribute("crossorigin");
-      el.bgImage.src = src;
-      el.bgImage.style.opacity = "1";
-    };
+      probe.onerror = () => {
+        el.bgImage.removeAttribute("crossorigin");
+        el.bgImage.src = src;
+        el.bgImage.style.opacity = "1";
+        resolve(false);
+      };
 
-    probe.src = src;
+      probe.src = src;
+    });
   }
 
   function syncInputsFromConfig() {
     const cfg = state.config;
+    if (el.inputImagePath) el.inputImagePath.value = cfg.image || "content/bg.jpg";
     el.inputSide.value = cfg.textSide || "auto";
     el.inputEyebrow.value = cfg.eyebrow || "";
     el.inputTitle.value = cfg.title || "";
@@ -708,40 +808,112 @@
     el.valAura.textContent = `${Math.round((cfg.auraIntensity ?? 1) * 100)}%`;
     el.valParticles.textContent = `${Math.round((cfg.particlesIntensity ?? 1) * 100)}%`;
     el.valFog.textContent = `${Math.round((cfg.fogIntensity ?? 1) * 100)}%`;
+    updateConfigPreview();
   }
 
   function showToast(msg) {
+    if (!el.toastMsg) return;
     el.toastMsg.textContent = msg;
     window.clearTimeout(showToast._timer);
     showToast._timer = window.setTimeout(() => {
       el.toastMsg.textContent = "";
-    }, 3200);
+    }, 3400);
   }
 
   function openDrawer(open) {
     el.studioDrawer.classList.toggle("is-open", open);
     el.studioDrawer.setAttribute("aria-hidden", String(!open));
     el.studioToggle.setAttribute("aria-expanded", String(open));
+    if (open) {
+      updateConfigPreview();
+    }
   }
 
-  function handleUploadedFile(file) {
+  function showResultBanner(visible, fileName) {
+    if (!el.resultBanner) return;
+    if (fileName && el.resultMeta) {
+      el.resultMeta.textContent = `${fileName} • аура ${Math.round((state.config.auraIntensity ?? 1) * 100)}%`;
+    }
+    el.resultBanner.classList.toggle("is-visible", visible);
+    el.resultBanner.setAttribute("aria-hidden", String(!visible));
+  }
+
+  function setAnalysisOverlay(active, progress = 0, stepText = "", fileName = "") {
+    if (!el.analysisOverlay) return;
+    el.analysisOverlay.classList.toggle("is-active", active);
+    el.analysisOverlay.setAttribute("aria-hidden", String(!active));
+    if (el.analysisProgressBar) el.analysisProgressBar.style.width = `${progress}%`;
+    if (stepText && el.analysisStep) el.analysisStep.textContent = stepText;
+    if (fileName && el.analysisFilename) el.analysisFilename.textContent = fileName;
+  }
+
+  function wait(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  async function handleUploadedFile(file) {
     if (!file || !file.type.startsWith("image/")) {
       showToast("Выберите файл изображения (JPG, PNG, WEBP)");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      setBackgroundImage(ev.target.result);
-      showToast(`Позиция, цвета и аура настроены под «${file.name}»`);
-    };
-    reader.readAsDataURL(file);
+
+    document.body.classList.remove("clean-mode");
+    showResultBanner(false);
+
+    const safeName = sanitizeFileName(file.name);
+    state.uploadedFileName = safeName;
+    state.config.image = `content/${safeName}`;
+    if (el.inputImagePath) el.inputImagePath.value = state.config.image;
+    if (el.dropzoneText) el.dropzoneText.textContent = `Загружено: ${file.name}`;
+
+    setAnalysisOverlay(true, 18, "Загрузка изображения с ПК…", file.name);
+
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => resolve(ev.target.result);
+      reader.onerror = () => reject(new Error("Ошибка чтения файла"));
+      reader.readAsDataURL(file);
+    }).catch(() => null);
+
+    if (!dataUrl) {
+      setAnalysisOverlay(false);
+      showToast("Не удалось прочитать выбранное изображение");
+      return;
+    }
+
+    setAnalysisOverlay(true, 45, "Анализ палитры, яркости и контраста…", file.name);
+    await wait(240);
+
+    setAnalysisOverlay(true, 72, "Поиск персонажа и выбор стороны текста…", file.name);
+    await setBackgroundImage(dataUrl, { autoTuneEffects: true });
+    await wait(260);
+
+    setAnalysisOverlay(true, 100, "Скрипт content/config.js сформирован!", file.name);
+    updateConfigPreview();
+    if (el.scriptStatusPill) el.scriptStatusPill.textContent = "Обновлён по фото";
+    await wait(280);
+
+    setAnalysisOverlay(false);
+    showResultBanner(true, safeName);
+    showToast(`Скрипт определён под «${file.name}»`);
   }
 
   function buildConfigCode() {
     const c = state.config;
     const esc = (s) => JSON.stringify(String(s ?? ""));
-    return `window.ENDSCREEN_CONFIG = {
-  image: ${esc(c.image && !c.image.startsWith("data:") ? c.image : "content/bg.jpg")},
+    const imagePath = c.image && !c.image.startsWith("data:") ? c.image : "content/bg.jpg";
+    const pHex = rgbToHex(state.palette.primaryRgb);
+    const sHex = rgbToHex(state.palette.auraSecondaryRgb);
+    const ptHex = rgbToHex(state.palette.particle1Rgb);
+    const fHex = rgbToHex(state.palette.fogRgb);
+    const sideLabel = state.activeSide === "left" ? "слева" : "справа";
+
+    return `/**
+ * Скрипт настроек конечной заставки (content/config.js)
+ * Авто-анализ: текст ${sideLabel}, палитра ${pHex} / ${sHex} / ${ptHex} / ${fHex}
+ */
+window.ENDSCREEN_CONFIG = {
+  image: ${esc(imagePath)},
   textSide: ${esc(c.textSide || "auto")},
   eyebrow: ${esc(c.eyebrow)},
   title: ${esc(c.title)},
@@ -756,16 +928,35 @@
 `;
   }
 
+  function updateConfigPreview() {
+    if (!el.configPreview) return;
+    el.configPreview.textContent = buildConfigCode();
+  }
+
   function copyConfigToClipboard() {
     const code = buildConfigCode();
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code).then(
-        () => showToast("Код content/config.js скопирован!"),
+        () => showToast("Скрипт content/config.js скопирован!"),
         () => fallbackCopy(code)
       );
     } else {
       fallbackCopy(code);
     }
+  }
+
+  function downloadConfigFile() {
+    const code = buildConfigCode();
+    const blob = new Blob([code], { type: "application/javascript;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "config.js";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Файл config.js скачан на ПК!");
   }
 
   function fallbackCopy(text) {
@@ -777,11 +968,17 @@
     ta.select();
     try {
       document.execCommand("copy");
-      showToast("Код content/config.js скопирован!");
+      showToast("Скрипт content/config.js скопирован!");
     } catch (e) {
       showToast("Не удалось скопировать автоматически");
     }
     document.body.removeChild(ta);
+  }
+
+  function triggerFilePicker() {
+    if (!el.inputFile) return;
+    el.inputFile.value = "";
+    el.inputFile.click();
   }
 
   function bindEvents() {
@@ -803,6 +1000,10 @@
     });
 
     window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && el.studioDrawer.classList.contains("is-open")) {
+        openDrawer(false);
+        return;
+      }
       const tag = document.activeElement ? document.activeElement.tagName : "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "h" || e.key === "H" || e.key === "р" || e.key === "Р") {
@@ -810,6 +1011,70 @@
         document.body.classList.toggle("clean-mode");
       }
     });
+
+    // Вставка картинки из буфера обмена (Ctrl+V)
+    window.addEventListener("paste", (e) => {
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const items = e.clipboardData && e.clipboardData.items ? e.clipboardData.items : [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const blob = items[i].getAsFile();
+          if (blob) {
+            const pastedFile = new File([blob], "pasted-bg.png", { type: blob.type || "image/png" });
+            handleUploadedFile(pastedFile);
+            break;
+          }
+        }
+      }
+    });
+
+    // Перетаскивание фото в любую область страницы
+    window.addEventListener("dragenter", (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+      e.preventDefault();
+      state.dragDepth++;
+      if (el.globalDropOverlay) {
+        el.globalDropOverlay.classList.add("is-visible");
+        el.globalDropOverlay.setAttribute("aria-hidden", "false");
+      }
+    });
+
+    window.addEventListener("dragover", (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+      e.preventDefault();
+    });
+
+    window.addEventListener("dragleave", () => {
+      state.dragDepth = Math.max(0, state.dragDepth - 1);
+      if (state.dragDepth === 0 && el.globalDropOverlay) {
+        el.globalDropOverlay.classList.remove("is-visible");
+        el.globalDropOverlay.setAttribute("aria-hidden", "true");
+      }
+    });
+
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      state.dragDepth = 0;
+      if (el.globalDropOverlay) {
+        el.globalDropOverlay.classList.remove("is-visible");
+        el.globalDropOverlay.setAttribute("aria-hidden", "true");
+      }
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleUploadedFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    if (el.btnQuickUpload) {
+      el.btnQuickUpload.addEventListener("click", triggerFilePicker);
+    }
+
+    if (el.btnQuickHide) {
+      el.btnQuickHide.addEventListener("click", () => {
+        openDrawer(false);
+        document.body.classList.add("clean-mode");
+      });
+    }
 
     el.studioToggle.addEventListener("click", () => {
       openDrawer(!el.studioDrawer.classList.contains("is-open"));
@@ -823,9 +1088,38 @@
     });
 
     el.btnCopyConfig.addEventListener("click", copyConfigToClipboard);
+    if (el.btnDownloadConfig) {
+      el.btnDownloadConfig.addEventListener("click", downloadConfigFile);
+    }
+
+    if (el.resultClose) {
+      el.resultClose.addEventListener("click", () => showResultBanner(false));
+    }
+
+    if (el.resBtnOpen) {
+      el.resBtnOpen.addEventListener("click", () => {
+        openDrawer(true);
+        if (el.scriptOutputBox) {
+          window.setTimeout(() => {
+            el.scriptOutputBox.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 180);
+        }
+      });
+    }
+
+    if (el.resBtnCopy) {
+      el.resBtnCopy.addEventListener("click", copyConfigToClipboard);
+    }
+
+    if (el.resBtnDownload) {
+      el.resBtnDownload.addEventListener("click", downloadConfigFile);
+    }
 
     el.inputFile.addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) handleUploadedFile(e.target.files[0]);
+      if (e.target.files && e.target.files[0]) {
+        handleUploadedFile(e.target.files[0]);
+      }
+      e.target.value = "";
     });
 
     el.fileDropzone.addEventListener("dragover", (e) => {
@@ -839,11 +1133,24 @@
 
     el.fileDropzone.addEventListener("drop", (e) => {
       e.preventDefault();
+      e.stopPropagation();
+      state.dragDepth = 0;
       el.fileDropzone.classList.remove("is-dragover");
+      if (el.globalDropOverlay) {
+        el.globalDropOverlay.classList.remove("is-visible");
+        el.globalDropOverlay.setAttribute("aria-hidden", "true");
+      }
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
         handleUploadedFile(e.dataTransfer.files[0]);
       }
     });
+
+    if (el.inputImagePath) {
+      el.inputImagePath.addEventListener("input", (e) => {
+        state.config.image = e.target.value.trim() || "content/bg.jpg";
+        updateConfigPreview();
+      });
+    }
 
     el.inputSide.addEventListener("change", (e) => {
       state.config.textSide = e.target.value;
@@ -851,6 +1158,7 @@
         analyzeImageAndLayout(state.lastImage);
       } else {
         applyLayoutSide();
+        updateConfigPreview();
       }
       fitTypography();
     });
@@ -865,18 +1173,21 @@
     el.inputAura.addEventListener("input", (e) => {
       state.config.auraIntensity = parseFloat(e.target.value);
       el.valAura.textContent = `${Math.round(state.config.auraIntensity * 100)}%`;
+      updateConfigPreview();
     });
 
     el.inputParticles.addEventListener("input", (e) => {
       state.config.particlesIntensity = parseFloat(e.target.value);
       el.valParticles.textContent = `${Math.round(state.config.particlesIntensity * 100)}%`;
       rebuildAtmosphere();
+      updateConfigPreview();
     });
 
     el.inputFog.addEventListener("input", (e) => {
       state.config.fogIntensity = parseFloat(e.target.value);
       el.valFog.textContent = `${Math.round(state.config.fogIntensity * 100)}%`;
       rebuildAtmosphere();
+      updateConfigPreview();
     });
   }
 

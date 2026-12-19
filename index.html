@@ -69,25 +69,95 @@
           </div>
         </div>
       </section>
+
+      <!-- Оверлей загрузки и автоматического определения скрипта -->
+      <div class="analysis-overlay" id="analysis-overlay" aria-hidden="true" role="status" aria-live="polite">
+        <div class="analysis-card">
+          <div class="analysis-spinner" aria-hidden="true"></div>
+          <div class="analysis-title" id="analysis-title">Загрузка фото и определение скрипта…</div>
+          <div class="analysis-filename" id="analysis-filename"></div>
+          <div class="analysis-progress-track">
+            <div class="analysis-progress-bar" id="analysis-progress-bar"></div>
+          </div>
+          <div class="analysis-step" id="analysis-step">Чтение файла с ПК…</div>
+        </div>
+      </div>
     </main>
   </div>
 
-  <!-- Незаметная маленькая кнопка "." для открытия редактора (клавиша H скрывает её полностью) -->
-  <button
-    type="button"
-    id="studio-toggle"
-    class="studio-toggle"
-    title="Редактор (клавиша H — скрыть)"
-    aria-label="Открыть панель предпросмотра и теста"
-    aria-expanded="false"
-  >.</button>
+  <!-- Полноэкранный оверлей перетаскивания файла с ПК -->
+  <div class="global-drop-overlay" id="global-drop-overlay" aria-hidden="true">
+    <div class="global-drop-box">
+      <div class="global-drop-icon" aria-hidden="true">⬆</div>
+      <div class="global-drop-title">Отпустите фото для загрузки</div>
+      <div class="global-drop-sub">Сайт автоматически проанализирует кадр и определит скрипт config.js</div>
+    </div>
+  </div>
 
-  <!-- Выдвижная панель для быстрого теста фото и генерации config.js -->
+  <!-- Панель быстрого управления на странице (клавиша H скрывает полностью для OBS) -->
+  <div class="quick-toolbar" id="quick-toolbar" role="toolbar" aria-label="Управление заставкой">
+    <button
+      type="button"
+      id="btn-quick-upload"
+      class="qt-btn qt-btn-primary"
+      title="Загрузить фото с ПК и автоматически определить скрипт"
+    >
+      <span class="qt-icon" aria-hidden="true">↑</span>
+      <span>Загрузить фото с ПК</span>
+    </button>
+
+    <button
+      type="button"
+      id="studio-toggle"
+      class="qt-btn"
+      title="Открыть редактор и скрипт config.js"
+      aria-label="Открыть панель редактора и скрипта"
+      aria-expanded="false"
+    >
+      <span>Редактор и скрипт</span>
+    </button>
+
+    <button
+      type="button"
+      id="btn-quick-hide"
+      class="qt-btn qt-btn-ghost"
+      title="Скрыть интерфейс для записи в OBS (клавиша H)"
+      aria-label="Скрыть интерфейс (клавиша H)"
+    >
+      <span>H</span>
+    </button>
+  </div>
+
+  <!-- Всплывающая карточка результата после анализа фото (скрывается по H) -->
+  <div class="result-banner" id="result-banner" aria-hidden="true">
+    <div class="result-banner-head">
+      <span class="result-badge">Скрипт определён</span>
+      <span class="result-meta" id="result-meta"></span>
+      <button type="button" class="result-close" id="result-close" aria-label="Скрыть уведомление">&times;</button>
+    </div>
+    <div class="result-swatches" id="result-swatches">
+      <span class="result-dot" id="res-sw-primary" title="Акцент"></span>
+      <span class="result-dot" id="res-sw-secondary" title="Аура"></span>
+      <span class="result-dot" id="res-sw-particle" title="Светлячки"></span>
+      <span class="result-dot" id="res-sw-fog" title="Туман"></span>
+      <span class="result-side-tag" id="res-side-tag"></span>
+    </div>
+    <div class="result-actions">
+      <button type="button" class="res-btn res-btn-primary" id="res-btn-open">Открыть скрипт</button>
+      <button type="button" class="res-btn" id="res-btn-copy">Копировать</button>
+      <button type="button" class="res-btn" id="res-btn-download">Скачать config.js</button>
+    </div>
+  </div>
+
+  <!-- Скрытый общий input для загрузки фото с ПК -->
+  <input type="file" id="input-file" accept="image/*" hidden />
+
+  <!-- Выдвижная панель редактора и готового скрипта config.js -->
   <aside class="studio-drawer" id="studio-drawer" aria-hidden="true">
     <div class="drawer-header">
       <div>
         <h2>Редактор заставки (16:9)</h2>
-        <p class="drawer-subtitle">Авто-позиция текста, цвета, аура и экспорт config.js</p>
+        <p class="drawer-subtitle">Загрузка фото с ПК, авто-анализ и готовый config.js</p>
       </div>
       <button type="button" class="drawer-close" id="drawer-close" aria-label="Закрыть панель">&times;</button>
     </div>
@@ -104,11 +174,15 @@
       </div>
 
       <div class="field-group">
-        <label class="field-label" for="input-file">Проверить другое фото</label>
+        <label class="field-label" for="input-file">Загрузить фото с ПК (или Ctrl+V / перетащите на экран)</label>
         <label class="file-dropzone" id="file-dropzone" for="input-file">
-          <input type="file" id="input-file" accept="image/*" hidden />
-          <span class="dropzone-text">Нажмите или перетащите картинку сюда</span>
+          <span class="dropzone-text" id="dropzone-text">Выбрать фото с ПК или перетащить сюда</span>
         </label>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-image-path">Путь к фото в скрипте config.js</label>
+        <input type="text" id="input-image-path" class="studio-input" placeholder="content/bg.jpg" />
       </div>
 
       <div class="field-group">
@@ -167,9 +241,21 @@
         </div>
       </div>
 
+      <!-- Блок готового определённого скрипта config.js -->
+      <div class="script-output-box" id="script-output-box">
+        <div class="script-output-header">
+          <span class="field-label">Определённый скрипт (content/config.js)</span>
+          <span class="script-status-pill" id="script-status-pill">Готов</span>
+        </div>
+        <pre class="script-code-preview" id="config-preview" tabindex="0"></pre>
+      </div>
+
       <div class="drawer-actions">
-        <button type="button" class="btn-primary" id="btn-copy-config">Скопировать config.js</button>
-        <button type="button" class="btn-secondary" id="btn-clean-mode">Чистый экран (H)</button>
+        <button type="button" class="btn-primary" id="btn-copy-config">Копировать скрипт</button>
+        <button type="button" class="btn-secondary" id="btn-download-config">Скачать config.js</button>
+      </div>
+      <div class="drawer-actions">
+        <button type="button" class="btn-secondary" id="btn-clean-mode">Чистый экран для OBS (H)</button>
       </div>
       <div class="toast-msg" id="toast-msg" role="status" aria-live="polite"></div>
     </div>
